@@ -18,6 +18,15 @@ function phoneNumber(value, required = true) {
   return phone;
 }
 
+// Delivery pin: both numbers or neither
+function coordinates(body) {
+  const blank = value => value === undefined || value === null || value === "";
+  if (blank(body.lat) && blank(body.lng)) return [null, null];
+  const lat = Number(body.lat), lng = Number(body.lng);
+  if (blank(body.lat) || blank(body.lng) || !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) throw new UserError("Vị trí trên bản đồ không hợp lệ.");
+  return [lat, lng];
+}
+
 // In-memory counters over a 10 minute window
 const WINDOW_MS = 10 * 60_000;
 const hits = new Map();
@@ -33,4 +42,4 @@ function limit(key, max) {
   if (hitCount(key, 1) > max) throw new UserError("Bạn thao tác quá nhiều lần. Vui lòng thử lại sau 10 phút.", 429);
 }
 
-module.exports = { UserError, text, phoneNumber, hitCount, limit };
+module.exports = { UserError, text, phoneNumber, coordinates, hitCount, limit };

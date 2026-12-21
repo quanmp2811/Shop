@@ -74,8 +74,13 @@
     if (config.user) {
       $("accountView").classList.remove("d-none");
       $("accountEmail").textContent = config.user.email;
-      for (const name of ["name", "phone", "address"]) $("profileForm").elements[name].value = config.user[name];
-      onSubmit($("profileForm"), async (fields, message) => { await call("me", "PATCH", fields); message.textContent = "Đã lưu."; });
+      for (const name of ["name", "phone", "address", "lat", "lng"]) $("profileForm").elements[name].value = config.user[name] ?? "";
+      const map = window.SHOP_MAP.attach($("profileForm"));
+      onSubmit($("profileForm"), async (fields, message) => {
+        const place = await map.coordinates();
+        await call("me", "PATCH", { ...fields, ...place });
+        message.textContent = place.lat ? "Đã lưu thông tin và toạ độ." : "Đã lưu thông tin. Chưa có toạ độ, hãy bấm lên bản đồ để ghim rồi lưu lại.";
+      });
       onSubmit($("passwordForm"), async (fields, message) => { await call("me/password", "POST", fields); $("passwordForm").reset(); message.textContent = "Đã đổi mật khẩu."; });
       $("logoutButton").onclick = async () => { await call("auth/logout", "POST", {}); location.reload(); };
       showOrders();

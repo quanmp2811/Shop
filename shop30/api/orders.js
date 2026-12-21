@@ -1,5 +1,5 @@
 "use strict";
-const { UserError, text, phoneNumber } = require("./util");
+const { UserError, text, phoneNumber, coordinates } = require("./util");
 const { bank, transferInfo } = require("./vietqr");
 const { describe } = require("./shipping");
 
@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS shop_order_items (
 ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS user_id bigint REFERENCES shop_users(id) ON DELETE SET NULL;
 ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS payment_method text NOT NULL DEFAULT 'cod' CHECK (payment_method IN ('cod','bank'));
 ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS paid_at timestamptz;
+ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS lat double precision;
+ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS lng double precision;
 ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS carrier text NOT NULL DEFAULT '';
 ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS tracking_code text NOT NULL DEFAULT '';
 ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS shipping_status text NOT NULL DEFAULT '';
@@ -48,6 +50,7 @@ function parseOrder(body) {
   const name = text(body.name, "họ tên", 100);
   const phone = phoneNumber(body.phone);
   const address = text(body.address, "địa chỉ", 300);
+  const [lat, lng] = coordinates(body);
   const note = text(body.note, "ghi chú", 500, false);
   const payment = body.payment === "bank" ? "bank" : "cod";
   if (payment === "bank" && !bank) throw new UserError("Shop chưa nhận chuyển khoản. Vui lòng chọn thanh toán khi nhận hàng.");
@@ -61,7 +64,7 @@ function parseOrder(body) {
     const existing = merged.get(key);
     if (existing) existing.quantity += quantity; else merged.set(key, { id, variantId, quantity });
   }
-  return { requestId, name, phone, address, note, payment, expectedTotal: Number(body.expectedTotal), items: [...merged.values()] };
+  return { requestId, name, phone, address, lat, lng, note, payment, expectedTotal: Number(body.expectedTotal), items: [...merged.values()] };
 }
 
 function priceItems(items, catalog) {
@@ -108,15 +111,16 @@ async function createOrder(pool, getCatalog, body, user) {
       }
     }
     const { rows: [created] } = await client.query(
-      "INSERT INTO shop_orders (request_id, name, phone, address, note, total, payment_method, user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, total",
-      [order.requestId, order.name, order.phone, order.address, order.note, total, order.payment, user?.id || null]);
+      "INSERT INTO shop_orders (request_id, name, phone, address, note, total, payment_method, user_id, lat, lng) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, total",
+      [order.requestId, order.name, order.phone, order.address, order.note, total, order.payment, user?.id || null, order.lat, order.lng]);
     for (const line of lines) {
       await client.query(
         "INSERT INTO shop_order_items (order_id, product_id, variant_id, name, color, size, price, quantity) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
         [created.id, line.productId, line.variantId, line.name, line.color, line.size, line.price, line.quantity]);
     }
     // Remember the first delivery details for the next order
-    if (user) await client.query("UPDATE shop_users SET phone = coalesce(nullif(phone, ''), $2), address = coalesce(nullif(address, ''), $3) WHERE id = $1", [user.id, order.phone, order.address]);
+    if (user) await client.query(`UPDATE shop_users SET phone = coalesce(nullif(phone, ''), $2), address = coalesce(nullif(address, ''), $3),
+       lat = CASE WHEN address = '' THEN $4 ELSE lat END, lng = CASE WHEN address = '' THEN $5 ELSE lng END WHERE id = $1`, [user.id, order.phone, order.address, order.lat, order.lng]);
     await client.query("COMMIT");
     return reply(created);
   } catch (error) {
@@ -125,7 +129,7 @@ async function createOrder(pool, getCatalog, body, user) {
   } finally { client.release(); }
 }
 
-const COLUMNS = `o.id::int, o.name, o.phone, o.address, o.note, o.total::float8 AS total, o.status, o.created_at,
+const COLUMNS = `o.id::int, o.name, o.phone, o.address, o.lat, o.lng, o.note, o.total::float8 AS total, o.status, o.created_at,
   o.payment_method AS payment, o.paid_at IS NOT NULL AS paid, o.carrier, o.tracking_code, o.shipping_status, o.shipping_state,
   (SELECT json_agg(json_build_object('productId', i.product_id, 'variantId', i.variant_id, 'name', i.name, 'color', i.color,
      'size', i.size, 'price', i.price, 'quantity', i.quantity) ORDER BY i.id) FROM shop_order_items i WHERE i.order_id = o.id) AS items`;

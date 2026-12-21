@@ -141,6 +141,10 @@ function card(order) {
   const method = order.payment === "bank" ? `Chuyển khoản, nội dung ANNHI${order.id}` : "Thu tiền khi giao";
   foot.append(el("strong", `Tổng: ${money.format(order.total)}`), pay, select);
   box.append(head, contact, list);
+  if (order.lat !== null) {
+    const pin = el("a", "Mở bản đồ"); pin.href = `https://www.google.com/maps/search/?api=1&query=${order.lat},${order.lng}`; pin.target = "_blank"; pin.rel = "noopener noreferrer";
+    contact.append(" · ", pin);
+  }
   if (order.email) contact.append(` · ${order.email}`);
   box.append(el("p", `${method} · ${order.paid ? "ĐÃ THU TIỀN" : "Chưa thu tiền"}`));
   box.append(shippingBox(order));

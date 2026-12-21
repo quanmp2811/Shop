@@ -28,6 +28,11 @@
     $("orderItems").replaceChildren(itemList(order.items));
     $("orderTotal").textContent = money.format(order.total);
     $("orderAddress").textContent = `${order.name} · ${order.phone} · ${order.address}`;
+    if (order.lat !== null) {
+      const pin = el("a", "text-nowrap", "Xem trên bản đồ");
+      pin.href = `https://www.google.com/maps/search/?api=1&query=${order.lat},${order.lng}`; pin.target = "_blank"; pin.rel = "noopener noreferrer";
+      $("orderAddress").append(" · ", pin);
+    }
     $("orderNote").textContent = order.note ? `Ghi chú: ${order.note}` : "";
     $("orderTransfer").classList.toggle("d-none", !order.transfer);
     if (order.transfer) {

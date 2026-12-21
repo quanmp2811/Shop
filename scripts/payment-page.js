@@ -11,17 +11,19 @@
     const hex = [...bytes].map(byte => byte.toString(16).padStart(2, "0")).join("");
     return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
   }
+  let map = null;
   function renderSummary() {
     if (placed) return;
     const lines = window.SHOP_CART.lines();
     $("paymentEmpty").classList.toggle("d-none", lines.length > 0);
     $("paymentContent").classList.toggle("d-none", !lines.length);
+    if (lines.length && !map) map = window.SHOP_MAP.attach(form);
     $("paymentItems").replaceChildren(itemList(lines));
     $("paymentTotal").textContent = money.format(window.SHOP_CART.total());
   }
 
   onSubmit(form, async fields => {
-    const order = { ...fields, items:window.SHOP_CART.items(), expectedTotal:window.SHOP_CART.total() };
+    const order = { ...fields, ...await map.coordinates(), items:window.SHOP_CART.items(), expectedTotal:window.SHOP_CART.total() };
     // Same content keeps the same id, so a retry cannot create a second order
     const payload = JSON.stringify(order);
     if (payload !== lastPayload) { lastPayload = payload; requestId = newId(); }
@@ -40,7 +42,7 @@
     }
     $("bankOption").classList.toggle("d-none", !config.bank);
     if (config.user) {
-      for (const name of ["name", "phone", "address"]) form.elements[name].value = config.user[name];
+      for (const name of ["name", "phone", "address", "lat", "lng"]) form.elements[name].value = config.user[name] ?? "";
     } else $("paymentLogin").classList.remove("d-none");
     const slow = setTimeout(() => { $("paymentLoading").textContent = "Chưa tải được sản phẩm. Vui lòng tải lại trang."; }, 20000);
     products.then(() => {

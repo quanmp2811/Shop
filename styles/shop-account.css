@@ -27,3 +27,7 @@
 .account-icon:hover { color: var(--bs-primary); }
 @media (min-width: 992px) { .account-icon.d-lg-none { display: none; } }
 #orderShipping a, #orderList p a { color: #3f6f87; text-decoration: underline; }
+#orderAddress a { color: #3f6f87; text-decoration: underline; }
+
+.address-map { height: 260px; border: 1px solid #ddd; border-radius: 12px; z-index: 0; }
+.address-pin { display: block; box-sizing: border-box; width: 28px; height: 28px; background: #b3282d; border: 3px solid #fff; border-radius: 50% 50% 50% 0; box-shadow: 0 1px 5px rgb(0 0 0 / 45%); rotate: -45deg; }

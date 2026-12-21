@@ -1,7 +1,7 @@
 "use strict";
 const crypto = require("node:crypto");
 const { promisify } = require("node:util");
-const { UserError, text, phoneNumber, hitCount, limit } = require("./util");
+const { UserError, text, phoneNumber, coordinates, hitCount, limit } = require("./util");
 const { mailEnabled, sendMail } = require("./mail");
 
 const scrypt = promisify(crypto.scrypt);
@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS shop_users (
   password_hash text NOT NULL,
   created_at    timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE shop_users ADD COLUMN IF NOT EXISTS lat double precision;
+ALTER TABLE shop_users ADD COLUMN IF NOT EXISTS lng double precision;
 CREATE TABLE IF NOT EXISTS shop_sessions (
   token_hash    text PRIMARY KEY,
   user_id       bigint NOT NULL REFERENCES shop_users(id) ON DELETE CASCADE,
@@ -133,7 +135,7 @@ async function login(pool, body, ip) {
 async function userFromToken(pool, token) {
   if (!token) return null;
   const { rows } = await pool.query(
-    `SELECT u.id, u.email, u.name, u.phone, u.address FROM shop_sessions s JOIN shop_users u ON u.id = s.user_id
+    `SELECT u.id, u.email, u.name, u.phone, u.address, u.lat, u.lng FROM shop_sessions s JOIN shop_users u ON u.id = s.user_id
      WHERE s.token_hash = $1 AND s.expires_at > now()`, [sha256(token)]);
   return rows[0] || null;
 }
@@ -141,8 +143,8 @@ async function userFromToken(pool, token) {
 const logout = (pool, token) => pool.query("DELETE FROM shop_sessions WHERE token_hash = $1", [sha256(token || "")]);
 
 async function updateProfile(pool, user, body) {
-  await pool.query("UPDATE shop_users SET name = $2, phone = $3, address = $4 WHERE id = $1",
-    [user.id, text(body?.name, "họ tên", 100), phoneNumber(body.phone, false), text(body.address, "địa chỉ", 300, false)]);
+  await pool.query("UPDATE shop_users SET name = $2, phone = $3, address = $4, lat = $5, lng = $6 WHERE id = $1",
+    [user.id, text(body?.name, "họ tên", 100), phoneNumber(body.phone, false), text(body.address, "địa chỉ", 300, false), ...coordinates(body)]);
 }
 
 async function changePassword(pool, user, body, token) {
