@@ -34,8 +34,12 @@
       form.elements.code.focus();
     }
     setSent(false);
-    onSubmit(form, async fields => {
+    onSubmit(form, async ({ confirm, ...fields }) => {
       if (!sent) return sendCode();
+      if (form.elements.confirm && confirm !== fields.password) {
+        form.elements.confirm.select();
+        throw new Error("Mật khẩu nhập lại không khớp.");
+      }
       await call(`auth/${purpose}`, "POST", { ...fields, email:email.value });
       goNext();
     });

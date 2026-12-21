@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="../styles/style.css?v=20260803-45">
   <link rel="stylesheet" href="../styles/shop-account.css?v=20261221-4">
   <script defer src="../scripts/shop-account.js?v=20261221-4"></script>
-  <script defer src="../scripts/account-page.js?v=20261221-3"></script>
+  <script defer src="../scripts/account-page.js?v=20261221-4"></script>
 </head>
 <body>
   <header class="border-bottom bg-white py-3">
@@ -57,6 +57,8 @@
 
           <label class="form-label" for="registerPassword">Mật khẩu mới (ít nhất 8 ký tự)</label>
 <input class="form-control mb-3" id="registerPassword" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="200" required>
+<label class="form-label" for="registerConfirm">Nhập lại mật khẩu</label>
+<input class="form-control mb-3" id="registerConfirm" name="confirm" type="password" autocomplete="new-password" maxlength="200" required>
 
         </fieldset>
         <button type="submit" class="btn btn-primary w-100">Tạo tài khoản</button>
