@@ -324,6 +324,12 @@
   }).filter(Boolean);
   const cartTotal = () => cartDetails().reduce((sum,item) => sum + item.product.price * item.quantity, 0);
 
+  window.SHOP_CART = {
+    items: () => cartDetails().map(({ id, variantId, quantity }) => ({ id, variantId: variantId || "", quantity })),
+    total: cartTotal,
+    clear: () => setCart([])
+  };
+
   function addToCart(id, quantity = 1, variantId = "") {
     const baseProduct = products.find(p => p.id === id);
     const variant = variants.find(v => v.id === variantId && v.productId === id);
@@ -975,6 +981,7 @@
   }
 
   function renderCart() {
+    window.dispatchEvent(new Event("shopcart:change"));
     const items = cartDetails(); const total = cartTotal();
     const itemCount=items.reduce((sum,item)=>sum+item.quantity,0);
     document.querySelectorAll("[data-cart-count]").forEach(node=>node.textContent=itemCount);

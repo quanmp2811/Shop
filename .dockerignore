@@ -1,0 +1,11 @@
+# Allowlist: only what the shop30 images need, never .env files
+*
+!index.html
+!pages
+!images
+!scripts
+!styles
+!shop30/web.Caddyfile
+!shop30/api
+**/.env
+**/node_modules

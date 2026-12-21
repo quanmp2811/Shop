@@ -1,3 +1,15 @@
+# Shop: website, order API and order admin
 :80 {
-    reverse_proxy sv30-adminer:8080
+	@api path /api/* /admin /admin/*
+	handle @api {
+		reverse_proxy sv30-shop-api:3000
+	}
+	handle {
+		reverse_proxy sv30-shop-web:80
+	}
+}
+
+# Adminer
+:8080 {
+	reverse_proxy sv30-adminer:8080
 }

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Đơn hàng - An Nhi</title>
+<style>
+  body { margin:0; font:16px/1.5 system-ui,sans-serif; background:#f4f4f2; color:#222; }
+  main { max-width:860px; margin:auto; padding:20px 16px 60px; }
+  h1 { font-size:24px; margin:0 0 14px; }
+  button, select { font:inherit; padding:7px 12px; border:1px solid #bbb; border-radius:6px; background:#fff; color:#222; cursor:pointer; }
+  #tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+  #tabs button[aria-pressed=true] { background:#222; border-color:#222; color:#fff; }
+  article { background:#fff; border:1px solid #ddd; border-radius:8px; padding:16px; margin-bottom:12px; overflow-wrap:anywhere; }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  .muted { color:#666; font-size:14px; }
+  ul { margin:10px 0; padding-left:20px; }
+  .note { background:#fff6d6; padding:6px 10px; border-radius:6px; }
+  #message { color:#b00020; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Đơn hàng</h1>
+  <div id="tabs"></div>
+  <p id="message" role="alert"></p>
+  <div id="orders"></div>
+  <button id="more" hidden>Xem thêm</button>
+</main>
+<script>
+const STATUS = { new:"Mới", confirmed:"Đã xác nhận", shipping:"Đang giao", done:"Hoàn thành", cancelled:"Đã huỷ" };
+const money = new Intl.NumberFormat("vi-VN", { style:"currency", currency:"VND", maximumFractionDigits:0 });
+const $ = id => document.getElementById(id);
+let filter = "new", orders = [], counts = {};
+// All order text is set through textContent, never as HTML
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+async function call(path, options) {
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Có lỗi xảy ra.");
+  return data;
+}
+function render() {
+  document.title = `${counts.new ? `(${counts.new}) ` : ""}Đơn hàng - An Nhi`;
+  $("tabs").replaceChildren(...["", ...Object.keys(STATUS)].map(status => {
+    const button = el("button", status ? `${STATUS[status]} (${counts[status] || 0})` : "Tất cả");
+    button.setAttribute("aria-pressed", String(status === filter));
+    button.onclick = () => { filter = status; load(); };
+    return button;
+  }));
+  $("orders").replaceChildren(...(orders.length ? orders.map(card) : [el("p", "Không có đơn nào.", "muted")]));
+}
+function card(order) {
+  const box = el("article"), head = el("div", undefined, "row"), foot = el("div", undefined, "row");
+  head.append(el("strong", `#${order.id} · ${order.name}`), el("span", new Date(order.created_at).toLocaleString("vi-VN"), "muted"));
+  const phone = el("a", order.phone);
+  phone.href = `tel:${order.phone}`;
+  const contact = el("div");
+  contact.append(phone, ` · ${order.address}`);
+  const list = el("ul");
+  for (const item of order.items || []) {
+    const detail = [item.variantId || item.productId, item.color, item.size].filter(Boolean).join(" · ");
+    list.append(el("li", `${item.name} (${detail}) × ${item.quantity}: ${money.format(item.price * item.quantity)}`));
+  }
+  const select = el("select");
+  select.setAttribute("aria-label", `Trạng thái đơn ${order.id}`);
+  for (const [value, label] of Object.entries(STATUS)) {
+    const option = el("option", label);
+    option.value = value;
+    select.append(option);
+  }
+  select.value = order.status;
+  select.onchange = async () => {
+    try {
+      await call(`/admin/orders/${order.id}`, { method:"PATCH", headers:{ "Content-Type":"application/json" }, body:JSON.stringify({ status:select.value }) });
+      await load();
+    } catch (error) { select.value = order.status; $("message").textContent = error.message; }
+  };
+  foot.append(el("strong", `Tổng: ${money.format(order.total)}`), select);
+  box.append(head, contact, list);
+  if (order.note) box.append(el("p", `Ghi chú: ${order.note}`, "note"));
+  box.append(foot);
+  return box;
+}
+async function load(before) {
+  const wanted = filter;
+  try {
+    const data = await call(`/admin/orders?status=${wanted}${before ? `&before=${before}` : ""}`);
+    if (wanted !== filter) return;
+    orders = before ? orders.concat(data.orders) : data.orders;
+    counts = data.counts;
+    $("message").textContent = "";
+    $("more").hidden = data.orders.length < 50;
+    render();
+  } catch (error) { $("message").textContent = error.message; }
+}
+$("more").onclick = () => load(orders.at(-1).id);
+load();
+// Refresh the first page only, and never while a status menu is in use
+setInterval(() => { if (!document.hidden && orders.length <= 50 && document.activeElement?.tagName !== "SELECT") load(); }, 20000);
+</script>
+</body>
+</html>

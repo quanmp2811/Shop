@@ -1,0 +1,23 @@
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: shop30/web.Dockerfile
+    container_name: sv30-shop-web
+    restart: unless-stopped
+    networks:
+      - edge-net
+
+  api:
+    build:
+      context: ..
+      dockerfile: shop30/api.Dockerfile
+    container_name: sv30-shop-api
+    restart: unless-stopped
+    env_file: .env
+    networks:
+      - edge-net
+
+networks:
+  edge-net:
+    external: true
