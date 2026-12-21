@@ -1,0 +1,14 @@
+services:
+  adminer:
+    image: adminer:4-standalone
+    container_name: sv30-adminer
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ADMINER_DEFAULT_SERVER: ${DB_HOST}
+    networks:
+      - edge-net
+
+networks:
+  edge-net:
+    external: true

@@ -1,0 +1,27 @@
+# Environment & secrets
+.env
+*.env
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+secrets/
+
+# Backups & runtime dumps
+*.sql
+*.sql.gz
+*.dump
+backups/
+data/
+
+# Caddy & container state
+caddy_data/
+caddy_config/
+pgdata/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
