@@ -23,6 +23,7 @@
 .shop-chat-form { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; border-top: 1px solid #ddd; }
 .shop-chat-form input { flex: 1; min-width: 0; color: #222; }
 
-#offcanvasNavbar2 .nav-link { white-space: nowrap; }
-@media (min-width: 992px) and (max-width: 1399px) { #offcanvasNavbar2 .navbar-nav { margin-left: 0 !important; } #offcanvasNavbar2 .nav-item { margin-left: 0 !important; } }
+.account-icon { display: inline-grid; place-items: center; width: 44px; height: 44px; color: var(--bs-gray-800, #333); }
+.account-icon:hover { color: var(--bs-primary); }
+@media (min-width: 992px) { .account-icon.d-lg-none { display: none; } }
 #orderShipping a, #orderList p a { color: #3f6f87; text-decoration: underline; }

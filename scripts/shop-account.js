@@ -61,13 +61,20 @@ window.SHOP = (() => {
   // null when there is no API
   const ready = call("config").catch(() => null);
 
+  // An icon right after the cart, in both the desktop and the mobile header
   function addAccountLink(user) {
-    const nav = document.querySelector("#offcanvasNavbar2 .navbar-nav");
-    if (!nav) return;
-    const item = el("li", "nav-item ms-3"), link = el("a", "nav-link text-dark", user ? "Tài khoản" : "Đăng nhập");
-    link.href = page("account.html");
-    item.append(link);
-    nav.append(item);
+    const label = user ? "Tài khoản" : "Đăng nhập";
+    const makeLink = className => {
+      const link = el("a", `account-icon ${className}`);
+      link.href = page("account.html");
+      link.title = label;
+      link.setAttribute("aria-label", label);
+      link.innerHTML = '<svg width="30" height="30" aria-hidden="true"><use href="#user"></use></svg>';
+      return link;
+    };
+    document.querySelector(".mobile-cart-link")?.after(makeLink("d-lg-none"));
+    const cart = document.querySelector(".user-items .cart-count-link")?.closest("li");
+    if (cart) { const item = el("li"); item.append(makeLink("")); cart.after(item); }
   }
 
   function addChat(config) {
