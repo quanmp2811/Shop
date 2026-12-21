@@ -17,15 +17,39 @@
   ul { margin:10px 0; padding-left:20px; }
   .note { background:#fff6d6; padding:6px 10px; border-radius:6px; }
   #message { color:#b00020; }
+  [hidden] { display:none !important; }
+  nav { display:flex; gap:8px; margin-bottom:16px; }
+  nav button[aria-pressed=true] { background:#7a3b3c; border-color:#7a3b3c; color:#fff; }
+  #chatArea { display:grid; grid-template-columns:260px 1fr; gap:12px; }
+  #chatList { display:flex; flex-direction:column; gap:6px; }
+  #chatList button { text-align:left; overflow-wrap:anywhere; }
+  #chatList button[aria-pressed=true] { border-color:#7a3b3c; background:#fbe3e3; }
+  #chatLog { display:flex; flex-direction:column; align-items:flex-start; gap:8px; height:380px; overflow-y:auto; background:#fff; border:1px solid #ddd; border-radius:8px; padding:12px; }
+  .bubble { max-width:80%; padding:8px 12px; border-radius:12px; background:#eee; overflow-wrap:anywhere; white-space:pre-wrap; }
+  .bubble.shop { align-self:flex-end; background:#fbe3e3; }
+  #chatForm { display:flex; gap:8px; margin-top:8px; }
+  #chatForm input { flex:1; min-width:0; font:inherit; padding:8px 10px; border:1px solid #bbb; border-radius:6px; }
+  @media (max-width:640px) { #chatArea { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
 <main>
-  <h1>Đơn hàng</h1>
-  <div id="tabs"></div>
+  <h1>Quản lý shop</h1>
+  <nav><button id="showOrders" aria-pressed="true">Đơn hàng</button><button id="showChats" aria-pressed="false">Tin nhắn</button></nav>
   <p id="message" role="alert"></p>
-  <div id="orders"></div>
-  <button id="more" hidden>Xem thêm</button>
+  <div id="orderArea">
+    <div id="tabs"></div>
+    <div id="orders"></div>
+    <button id="more" hidden>Xem thêm</button>
+  </div>
+  <div id="chatArea" hidden>
+    <div id="chatList"></div>
+    <div id="chatBox" hidden>
+      <p id="chatWho"></p>
+      <div id="chatLog" role="log"></div>
+      <form id="chatForm"><input name="body" maxlength="1000" required autocomplete="off" aria-label="Trả lời"><button>Gửi</button></form>
+    </div>
+  </div>
 </main>
 <script>
 const STATUS = { new:"Mới", confirmed:"Đã xác nhận", shipping:"Đang giao", done:"Hoàn thành", cancelled:"Đã huỷ" };
@@ -45,8 +69,8 @@ async function call(path, options) {
   if (!response.ok) throw new Error(data.error || "Có lỗi xảy ra.");
   return data;
 }
+const json = (method, body) => ({ method, headers:{ "Content-Type":"application/json" }, body:JSON.stringify(body) });
 function render() {
-  document.title = `${counts.new ? `(${counts.new}) ` : ""}Đơn hàng - An Nhi`;
   $("tabs").replaceChildren(...["", ...Object.keys(STATUS)].map(status => {
     const button = el("button", status ? `${STATUS[status]} (${counts[status] || 0})` : "Tất cả");
     button.setAttribute("aria-pressed", String(status === filter));
@@ -77,12 +101,20 @@ function card(order) {
   select.value = order.status;
   select.onchange = async () => {
     try {
-      await call(`/admin/orders/${order.id}`, { method:"PATCH", headers:{ "Content-Type":"application/json" }, body:JSON.stringify({ status:select.value }) });
+      await call(`/admin/orders/${order.id}`, json("PATCH", { status:select.value }));
       await load();
     } catch (error) { select.value = order.status; $("message").textContent = error.message; }
   };
-  foot.append(el("strong", `Tổng: ${money.format(order.total)}`), select);
+  const pay = el("button", order.paid ? "Bỏ đánh dấu đã thu tiền" : "Đánh dấu đã thu tiền");
+  pay.onclick = async () => {
+    try { await call(`/admin/orders/${order.id}`, json("PATCH", { paid:!order.paid })); await load(); }
+    catch (error) { $("message").textContent = error.message; }
+  };
+  const method = order.payment === "bank" ? `Chuyển khoản, nội dung ANNHI${order.id}` : "Thu tiền khi giao";
+  foot.append(el("strong", `Tổng: ${money.format(order.total)}`), pay, select);
   box.append(head, contact, list);
+  if (order.email) contact.append(` · ${order.email}`);
+  box.append(el("p", `${method} · ${order.paid ? "ĐÃ THU TIỀN" : "Chưa thu tiền"}`));
   if (order.note) box.append(el("p", `Ghi chú: ${order.note}`, "note"));
   box.append(foot);
   return box;
@@ -100,7 +132,61 @@ async function load(before) {
   } catch (error) { $("message").textContent = error.message; }
 }
 $("more").onclick = () => load(orders.at(-1).id);
-load();
+
+let chatUser = 0, lastMessage = 0, chatLoading = false;
+async function loadChats() {
+  const chats = await call("/admin/chats");
+  const unread = chats.reduce((sum, chat) => sum + chat.unread, 0);
+  $("showChats").textContent = unread ? `Tin nhắn (${unread})` : "Tin nhắn";
+  document.title = `${(counts.new || 0) + unread ? `(${(counts.new || 0) + unread}) ` : ""}Quản lý shop - An Nhi`;
+  $("chatList").replaceChildren(...(chats.length ? chats.map(chat => {
+    const button = el("button");
+    button.append(el("strong", chat.unread ? `${chat.name} (${chat.unread} mới)` : chat.name), el("div", `${chat.lastFromShop ? "Shop: " : ""}${chat.last.slice(0, 60)}`, "muted"));
+    button.setAttribute("aria-pressed", String(chat.id === chatUser));
+    button.onclick = () => {
+      chatUser = chat.id; lastMessage = 0;
+      $("chatLog").replaceChildren(); $("chatBox").hidden = false;
+      $("chatWho").textContent = [chat.name, chat.email, chat.phone].filter(Boolean).join(" · ");
+      refreshChats();
+    };
+    return button;
+  }) : [el("p", "Chưa có tin nhắn nào.", "muted")]));
+}
+async function loadMessages() {
+  const user = chatUser;
+  if (!user || chatLoading) return;
+  chatLoading = true;
+  try {
+    const messages = await call(`/admin/chats/${user}?after=${lastMessage}`);
+    if (user !== chatUser) return;
+    for (const message of messages) {
+      const bubble = el("div", message.body, `bubble${message.fromShop ? " shop" : ""}`);
+      bubble.title = new Date(message.createdAt).toLocaleString("vi-VN");
+      $("chatLog").append(bubble);
+      lastMessage = message.id;
+    }
+    if (messages.length) $("chatLog").scrollTop = $("chatLog").scrollHeight;
+  } finally { chatLoading = false; }
+}
+async function refreshChats() {
+  try { if (!$("chatArea").hidden) await loadMessages(); await loadChats(); }
+  catch (error) { $("message").textContent = error.message; }
+}
+$("chatForm").onsubmit = async event => {
+  event.preventDefault();
+  const input = event.target.elements.body;
+  try { await call(`/admin/chats/${chatUser}`, json("POST", { body:input.value })); input.value = ""; await refreshChats(); }
+  catch (error) { $("message").textContent = error.message; }
+};
+function showArea(chats) {
+  $("orderArea").hidden = chats; $("chatArea").hidden = !chats;
+  $("showOrders").setAttribute("aria-pressed", String(!chats)); $("showChats").setAttribute("aria-pressed", String(chats));
+  if (chats) refreshChats(); else load();
+}
+$("showOrders").onclick = () => showArea(false);
+$("showChats").onclick = () => showArea(true);
+load().then(refreshChats);
+setInterval(() => { if (!document.hidden) refreshChats(); }, 5000);
 // Refresh the first page only, and never while a status menu is in use
 setInterval(() => { if (!document.hidden && orders.length <= 50 && document.activeElement?.tagName !== "SELECT") load(); }, 20000);
 </script>

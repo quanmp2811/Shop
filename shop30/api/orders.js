@@ -1,9 +1,8 @@
 "use strict";
-const STATUSES = ["new", "confirmed", "shipping", "done", "cancelled"];
+const { UserError, text, phoneNumber } = require("./util");
+const { bank, transferInfo } = require("./vietqr");
 
-class UserError extends Error {
-  constructor(message, status = 400) { super(message); this.status = status; }
-}
+const STATUSES = ["new", "confirmed", "shipping", "done", "cancelled"];
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS shop_orders (
@@ -29,26 +28,24 @@ CREATE TABLE IF NOT EXISTS shop_order_items (
   price        bigint NOT NULL,
   quantity     integer NOT NULL CHECK (quantity > 0)
 );
+ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS user_id bigint REFERENCES shop_users(id) ON DELETE SET NULL;
+ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS payment_method text NOT NULL DEFAULT 'cod' CHECK (payment_method IN ('cod','bank'));
+ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS paid_at timestamptz;
+CREATE INDEX IF NOT EXISTS shop_orders_user_idx ON shop_orders(user_id, id DESC);
 CREATE INDEX IF NOT EXISTS shop_order_items_order_idx ON shop_order_items(order_id);
 CREATE INDEX IF NOT EXISTS shop_orders_status_idx ON shop_orders(status, id DESC);
 `;
-
-function text(value, label, max, required = true) {
-  const result = typeof value === "string" ? value.replace(/\0/g, "").trim() : "";
-  if (required && !result) throw new UserError(`Vui lòng nhập ${label}.`);
-  if (result.length > max) throw new UserError(`Phần ${label} quá dài (tối đa ${max} ký tự).`);
-  return result;
-}
 
 function parseOrder(body) {
   if (!body || typeof body !== "object") throw new UserError("Dữ liệu đơn hàng không hợp lệ.");
   const requestId = String(body.requestId || "");
   if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestId)) throw new UserError("Dữ liệu đơn hàng không hợp lệ.");
   const name = text(body.name, "họ tên", 100);
-  const phone = text(body.phone, "số điện thoại", 30).replace(/[\s.()-]/g, "").replace(/^\+?84(?=\d{9}$)/, "0");
-  if (!/^0\d{9}$/.test(phone)) throw new UserError("Số điện thoại không hợp lệ.");
+  const phone = phoneNumber(body.phone);
   const address = text(body.address, "địa chỉ", 300);
   const note = text(body.note, "ghi chú", 500, false);
+  const payment = body.payment === "bank" ? "bank" : "cod";
+  if (payment === "bank" && !bank) throw new UserError("Shop chưa nhận chuyển khoản. Vui lòng chọn thanh toán khi nhận hàng.");
   if (!Array.isArray(body.items) || !body.items.length) throw new UserError("Giỏ hàng đang trống.");
   if (body.items.length > 50) throw new UserError("Giỏ hàng có quá nhiều sản phẩm.");
   const merged = new Map();
@@ -59,7 +56,7 @@ function parseOrder(body) {
     const existing = merged.get(key);
     if (existing) existing.quantity += quantity; else merged.set(key, { id, variantId, quantity });
   }
-  return { requestId, name, phone, address, note, expectedTotal: Number(body.expectedTotal), items: [...merged.values()] };
+  return { requestId, name, phone, address, note, payment, expectedTotal: Number(body.expectedTotal), items: [...merged.values()] };
 }
 
 function priceItems(items, catalog) {
@@ -74,11 +71,14 @@ function priceItems(items, catalog) {
   });
 }
 
-async function createOrder(pool, getCatalog, body) {
+// request_id is a random id known only to the buyer, so it also works as the key
+// that lets a customer without an account open the order again.
+async function createOrder(pool, getCatalog, body, user) {
   const order = parseOrder(body);
   const find = db => db.query("SELECT id, total FROM shop_orders WHERE request_id = $1", [order.requestId]).then(result => result.rows[0]);
+  const reply = row => ({ id: Number(row.id), total: Number(row.total), key: order.requestId });
   const previous = await find(pool);
-  if (previous) return previous;
+  if (previous) return reply(previous);
 
   const lines = priceItems(order.items, await getCatalog());
   const total = lines.reduce((sum, line) => sum + line.price * line.quantity, 0);
@@ -90,7 +90,7 @@ async function createOrder(pool, getCatalog, body) {
     // One order at a time, so two customers cannot both take the last item
     await client.query("SELECT pg_advisory_xact_lock(733001)");
     const repeated = await find(client);
-    if (repeated) { await client.query("ROLLBACK"); return repeated; }
+    if (repeated) { await client.query("ROLLBACK"); return reply(repeated); }
     for (const line of lines) {
       // Orders still marked "new" are not subtracted from the sheet yet
       const { rows } = await client.query(
@@ -103,36 +103,66 @@ async function createOrder(pool, getCatalog, body) {
       }
     }
     const { rows: [created] } = await client.query(
-      "INSERT INTO shop_orders (request_id, name, phone, address, note, total) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, total",
-      [order.requestId, order.name, order.phone, order.address, order.note, total]);
+      "INSERT INTO shop_orders (request_id, name, phone, address, note, total, payment_method, user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, total",
+      [order.requestId, order.name, order.phone, order.address, order.note, total, order.payment, user?.id || null]);
     for (const line of lines) {
       await client.query(
         "INSERT INTO shop_order_items (order_id, product_id, variant_id, name, color, size, price, quantity) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
         [created.id, line.productId, line.variantId, line.name, line.color, line.size, line.price, line.quantity]);
     }
+    // Remember the first delivery details for the next order
+    if (user) await client.query("UPDATE shop_users SET phone = coalesce(nullif(phone, ''), $2), address = coalesce(nullif(address, ''), $3) WHERE id = $1", [user.id, order.phone, order.address]);
     await client.query("COMMIT");
-    return created;
+    return reply(created);
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
     throw error;
   } finally { client.release(); }
 }
 
+const COLUMNS = `o.id::int, o.name, o.phone, o.address, o.note, o.total::float8 AS total, o.status, o.created_at,
+  o.payment_method AS payment, o.paid_at IS NOT NULL AS paid,
+  (SELECT json_agg(json_build_object('productId', i.product_id, 'variantId', i.variant_id, 'name', i.name, 'color', i.color,
+     'size', i.size, 'price', i.price, 'quantity', i.quantity) ORDER BY i.id) FROM shop_order_items i WHERE i.order_id = o.id) AS items`;
+
 async function listOrders(pool, status, before) {
   const { rows: orders } = await pool.query(
-    `SELECT o.id, o.name, o.phone, o.address, o.note, o.total, o.status, o.created_at,
-       (SELECT json_agg(json_build_object('productId', i.product_id, 'variantId', i.variant_id, 'name', i.name, 'color', i.color,
-          'size', i.size, 'price', i.price, 'quantity', i.quantity) ORDER BY i.id) FROM shop_order_items i WHERE i.order_id = o.id) AS items
+    `SELECT ${COLUMNS}, (SELECT email FROM shop_users u WHERE u.id = o.user_id) AS email
      FROM shop_orders o WHERE ($1::text IS NULL OR o.status = $1) AND ($2::bigint IS NULL OR o.id < $2) ORDER BY o.id DESC LIMIT 50`,
     [STATUSES.includes(status) ? status : null, /^\d{1,18}$/.test(before || "") ? before : null]);
   const { rows: counts } = await pool.query("SELECT status, count(*)::int AS count FROM shop_orders GROUP BY status");
   return { orders, counts: Object.fromEntries(counts.map(row => [row.status, row.count])) };
 }
 
-async function setStatus(pool, id, status) {
-  if (!STATUSES.includes(status)) throw new UserError("Trạng thái không hợp lệ.");
-  const { rowCount } = await pool.query("UPDATE shop_orders SET status = $2, updated_at = now() WHERE id = $1", [id, status]);
+const listForUser = async (pool, userId) =>
+  (await pool.query(`SELECT ${COLUMNS} FROM shop_orders o WHERE o.user_id = $1 ORDER BY o.id DESC LIMIT 100`, [userId])).rows;
+
+// The buyer is either the signed-in owner or someone holding the order key
+const OWNED = "o.id = $1 AND (o.user_id = $2 OR o.request_id::text = $3)";
+const owner = (id, key, user) => [id, user?.id || null, String(key || "").toLowerCase()];
+
+async function readOrder(pool, id, key, user) {
+  const { rows: [order] } = await pool.query(`SELECT ${COLUMNS} FROM shop_orders o WHERE ${OWNED}`, owner(id, key, user));
+  if (!order) throw new UserError("Không tìm thấy đơn hàng.", 404);
+  const due = order.payment === "bank" && !order.paid && order.status !== "cancelled";
+  return { ...order, transfer: due ? await transferInfo(order.id, order.total) : null };
+}
+
+async function cancelOrder(pool, id, key, user) {
+  const { rowCount } = await pool.query(
+    `UPDATE shop_orders o SET status = 'cancelled', updated_at = now() WHERE ${OWNED} AND o.status = 'new' AND o.paid_at IS NULL`, owner(id, key, user));
+  if (!rowCount) throw new UserError("Đơn này không thể tự huỷ nữa. Vui lòng liên hệ shop.", 409);
+}
+
+async function updateOrder(pool, id, { status, paid }) {
+  if (status === undefined && paid === undefined) throw new UserError("Không có gì để cập nhật.");
+  if (status !== undefined && !STATUSES.includes(status)) throw new UserError("Trạng thái không hợp lệ.");
+  if (paid !== undefined && typeof paid !== "boolean") throw new UserError("Trạng thái thanh toán không hợp lệ.");
+  const { rowCount } = await pool.query(
+    `UPDATE shop_orders SET status = coalesce($2, status), updated_at = now(),
+       paid_at = CASE WHEN $3::boolean IS NULL THEN paid_at WHEN $3 THEN coalesce(paid_at, now()) END WHERE id = $1`,
+    [id, status ?? null, paid ?? null]);
   if (!rowCount) throw new UserError("Không tìm thấy đơn hàng.", 404);
 }
 
-module.exports = { SCHEMA, UserError, createOrder, listOrders, setStatus };
+module.exports = { SCHEMA, createOrder, listOrders, listForUser, readOrder, cancelOrder, updateOrder };

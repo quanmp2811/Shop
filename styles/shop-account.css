@@ -1,0 +1,27 @@
+/* Account, payment and order pages, plus the chat box */
+.shop-page { color: #333; }
+.shop-page .form-control { color: #222; background: #fff; }
+.shop-page [role="alert"] { font-weight: 700; margin: 12px 0 0; }
+.shop-page [role="alert"]:empty { display: none; }
+.shop-page fieldset { min-width: 0; }
+.shop-narrow { max-width: 480px; margin-inline: auto; }
+.link-button { border: 0; padding: 0; background: none; color: #3f6f87; text-decoration: underline; }
+
+.order-steps { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; }
+.order-steps li { flex: 1 1 120px; padding: 10px; border-radius: 8px; text-align: center; background: #eee; color: #666; }
+.order-steps .passed { background: #fbe3e3; color: #7a3b3c; }
+.order-steps .current { background: var(--bs-primary); color: #3a1718; font-weight: 700; }
+.transfer-qr { width: 100%; max-width: 280px; }
+
+.shop-chat-toggle { position: fixed; left: 20px; bottom: 20px; z-index: 1030; border: 0; border-radius: 24px; padding: 12px 20px; background: #7a3b3c; color: #fff; font-weight: 700; }
+.shop-chat-badge { margin-left: 8px; padding: 1px 8px; border-radius: 10px; background: #fff; color: #7a3b3c; }
+.shop-chat-panel { position: fixed; left: 20px; bottom: 20px; z-index: 1040; display: flex; flex-direction: column; width: min(350px, calc(100vw - 40px)); height: min(460px, calc(100vh - 40px)); border: 1px solid #ddd; border-radius: 12px; overflow: hidden; background: #fff; color: #222; }
+.shop-chat-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-bottom: 1px solid #ddd; }
+.shop-chat-log { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; overflow-y: auto; }
+.shop-chat-bubble { max-width: 85%; padding: 8px 12px; border-radius: 12px; background: #eee; overflow-wrap: anywhere; white-space: pre-wrap; }
+.shop-chat-bubble.mine { align-self: flex-end; background: #fbe3e3; }
+.shop-chat-form { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; border-top: 1px solid #ddd; }
+.shop-chat-form input { flex: 1; min-width: 0; color: #222; }
+
+#offcanvasNavbar2 .nav-link { white-space: nowrap; }
+@media (min-width: 992px) and (max-width: 1399px) { #offcanvasNavbar2 .navbar-nav { margin-left: 0 !important; } #offcanvasNavbar2 .nav-item { margin-left: 0 !important; } }

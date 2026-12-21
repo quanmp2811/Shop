@@ -326,6 +326,7 @@
 
   window.SHOP_CART = {
     items: () => cartDetails().map(({ id, variantId, quantity }) => ({ id, variantId: variantId || "", quantity })),
+    lines: () => cartDetails().map(({ product, variant, quantity }) => ({ name: product.name, color: variant?.color || "", size: variant?.size || "", price: product.price, quantity })),
     total: cartTotal,
     clear: () => setCart([])
   };

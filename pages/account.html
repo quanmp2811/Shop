@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="same-origin">
+  <title>Tài khoản - An Nhi</title>
+  <link rel="icon" type="image/png" href="../images/logo.png">
+  <link rel="stylesheet" href="../styles/bootstrap.min.css">
+  <link rel="stylesheet" href="../styles/vendor.css">
+  <link rel="stylesheet" href="../styles/style.css?v=20260803-45">
+  <link rel="stylesheet" href="../styles/shop-account.css?v=20261221-2">
+  <script defer src="../scripts/shop-account.js?v=20261221-2"></script>
+  <script defer src="../scripts/account-page.js?v=20261221-2"></script>
+</head>
+<body>
+  <header class="border-bottom bg-white py-3">
+    <div class="container d-flex justify-content-between align-items-center gap-2">
+      <a href="../index.html"><img src="../images/logo.png" alt="Trang chủ" style="max-height:58px"></a>
+      <div class="d-flex flex-wrap justify-content-end gap-2">
+        <a href="../pages/shop-with-sidebar.html" class="btn btn-outline-dark rounded-pill">Cửa hàng</a>
+        <a href="../pages/cart.html" class="btn btn-outline-dark rounded-pill">Giỏ hàng</a>
+      </div>
+    </div>
+  </header>
+  <main class="container py-5 shop-page">
+    <p id="accountLoading">Đang tải…</p>
+    <p id="accountOffline" class="d-none">Tài khoản chưa dùng được trên trang này. Vui lòng liên hệ shop qua <a href="https://zalo.me/0862528119">Zalo 0862528119</a>.</p>
+    <section id="loginView" class="shop-narrow d-none">
+      <h1 class="display-6 mb-3">Đăng nhập</h1>
+      <form id="loginForm" class="border rounded-4 p-4 bg-white">
+        <label class="form-label" for="loginEmail">Email</label>
+<input class="form-control mb-3" id="loginEmail" name="email" type="email" autocomplete="username" maxlength="200" required>
+
+        <label class="form-label" for="loginPassword">Mật khẩu</label>
+<input class="form-control mb-3" id="loginPassword" name="password" type="password" autocomplete="current-password" maxlength="200" required>
+
+        <button type="submit" class="btn btn-primary w-100">Đăng nhập</button>
+        <p role="alert" class="text-danger"></p>
+      </form>
+      <p class="mt-3 d-flex justify-content-between"><button type="button" class="link-button" data-view="register">Tạo tài khoản</button><button type="button" class="link-button" data-view="reset">Quên mật khẩu</button></p>
+    </section>
+    <section id="registerView" class="shop-narrow d-none">
+      <h1 class="display-6 mb-3">Tạo tài khoản</h1>
+      <form id="registerForm" class="border rounded-4 p-4 bg-white">
+        <label class="form-label" for="registerEmail">Email (Gmail)</label>
+<input class="form-control mb-3" id="registerEmail" name="email" type="email" autocomplete="username" maxlength="200" required>
+
+        <fieldset data-after-code>
+          <p data-sent class="small mb-2" role="status"></p>
+          <p class="small"><button type="button" class="link-button" data-resend>Gửi lại mã</button> · <button type="button" class="link-button" data-change-email>Đổi email</button></p>
+          <label class="form-label" for="registerCode">Mã xác thực (6 số)</label>
+<input class="form-control mb-3" id="registerCode" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+
+          <label class="form-label" for="registerName">Họ tên</label>
+<input class="form-control mb-3" id="registerName" name="name" autocomplete="name" maxlength="100" required>
+
+          <label class="form-label" for="registerPassword">Mật khẩu mới (ít nhất 8 ký tự)</label>
+<input class="form-control mb-3" id="registerPassword" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="200" required>
+
+        </fieldset>
+        <button type="submit" class="btn btn-primary w-100">Tạo tài khoản</button>
+        <p role="alert" class="text-danger"></p>
+      </form>
+      <p class="mt-3"><button type="button" class="link-button" data-view="login">Quay lại đăng nhập</button></p>
+    </section>
+    <section id="resetView" class="shop-narrow d-none">
+      <h1 class="display-6 mb-3">Đặt lại mật khẩu</h1>
+      <form id="resetForm" class="border rounded-4 p-4 bg-white">
+        <label class="form-label" for="resetEmail">Email (Gmail)</label>
+<input class="form-control mb-3" id="resetEmail" name="email" type="email" autocomplete="username" maxlength="200" required>
+
+        <fieldset data-after-code>
+          <p data-sent class="small mb-2" role="status"></p>
+          <p class="small"><button type="button" class="link-button" data-resend>Gửi lại mã</button> · <button type="button" class="link-button" data-change-email>Đổi email</button></p>
+          <label class="form-label" for="resetCode">Mã xác thực (6 số)</label>
+<input class="form-control mb-3" id="resetCode" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+
+          
+          <label class="form-label" for="resetPassword">Mật khẩu mới (ít nhất 8 ký tự)</label>
+<input class="form-control mb-3" id="resetPassword" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="200" required>
+
+        </fieldset>
+        <button type="submit" class="btn btn-primary w-100">Đổi mật khẩu</button>
+        <p role="alert" class="text-danger"></p>
+      </form>
+      <p class="mt-3"><button type="button" class="link-button" data-view="login">Quay lại đăng nhập</button></p>
+    </section>
+    <section id="accountView" class="d-none">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div><h1 class="display-6 mb-0">Tài khoản</h1><span id="accountEmail"></span></div>
+        <button type="button" id="logoutButton" class="btn btn-outline-dark rounded-pill">Đăng xuất</button>
+      </div>
+      <div class="row g-4">
+        <div class="col-lg-7"><h2 class="fs-3">Đơn hàng của tôi</h2><div id="orderList"><p>Đang tải…</p></div></div>
+        <div class="col-lg-5">
+          <h2 class="fs-3">Thông tin nhận hàng</h2>
+          <form id="profileForm" class="border rounded-4 p-4 bg-white mb-4">
+            <label class="form-label" for="profileName">Họ tên</label>
+<input class="form-control mb-3" id="profileName" name="name" autocomplete="name" maxlength="100" required>
+
+            <label class="form-label" for="profilePhone">Số điện thoại</label>
+<input class="form-control mb-3" id="profilePhone" name="phone" type="tel" autocomplete="tel" maxlength="30">
+
+            <label class="form-label" for="profileAddress">Địa chỉ</label>
+<textarea class="form-control mb-3" id="profileAddress" name="address" autocomplete="street-address" rows="2" maxlength="300"></textarea>
+
+            <button type="submit" class="btn btn-primary w-100">Lưu thông tin</button>
+            <p role="alert"></p>
+          </form>
+          <h2 class="fs-3">Đổi mật khẩu</h2>
+          <form id="passwordForm" class="border rounded-4 p-4 bg-white">
+            <label class="form-label" for="passwordCurrent">Mật khẩu hiện tại</label>
+<input class="form-control mb-3" id="passwordCurrent" name="current" type="password" autocomplete="current-password" maxlength="200" required>
+
+            <label class="form-label" for="passwordPassword">Mật khẩu mới (ít nhất 8 ký tự)</label>
+<input class="form-control mb-3" id="passwordPassword" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="200" required>
+
+            <button type="submit" class="btn btn-primary w-100">Đổi mật khẩu</button>
+            <p role="alert"></p>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+</body></html>

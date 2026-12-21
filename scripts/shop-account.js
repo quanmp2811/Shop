@@ -1,0 +1,131 @@
+// Shared by every page: talks to the shop API, adds the account link and the chat box.
+// GitHub Pages has no API, so there it adds nothing.
+window.SHOP = (() => {
+  "use strict";
+  const root = new URL("../", document.currentScript.src);
+  const page = name => new URL(`pages/${name}`, root).href;
+  const money = new Intl.NumberFormat("vi-VN", { style:"currency", currency:"VND", maximumFractionDigits:0 });
+  const STATUS = { new:"Chờ xác nhận", confirmed:"Đã xác nhận", shipping:"Đang giao", done:"Hoàn thành", cancelled:"Đã huỷ" };
+
+  async function call(path, method = "GET", body) {
+    let response, data;
+    try {
+      response = await fetch(new URL(`api/${path}`, root), {
+        method, headers:body ? { "Content-Type":"application/json" } : {}, body:body ? JSON.stringify(body) : undefined
+      });
+      data = await response.json();
+    } catch { throw new Error("Không kết nối được với shop. Vui lòng thử lại."); }
+    if (!response.ok) throw Object.assign(new Error(data.error || "Có lỗi xảy ra."), { status:response.status });
+    return data;
+  }
+  // Text always goes through textContent, never HTML
+  function el(tag, className = "", text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  // Runs a form's action with the button disabled and shows any error under it
+  function onSubmit(form, action) {
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = form.querySelector("button[type=submit]"), message = form.querySelector("[role=alert]");
+      button.disabled = true;
+      message.textContent = "";
+      try { await action(Object.fromEntries(new FormData(form)), message); }
+      catch (error) { message.textContent = error.message; }
+      finally { button.disabled = false; }
+    });
+  }
+  function itemList(items) {
+    const list = el("ul", "list-unstyled mb-2");
+    for (const item of items || []) {
+      const row = el("li", "d-flex justify-content-between gap-3 py-1");
+      const label = [item.name, item.color, item.size].filter(Boolean).join(" · ");
+      row.append(el("span", "", `${label} × ${item.quantity}`), el("span", "text-nowrap", money.format(item.price * item.quantity)));
+      list.append(row);
+    }
+    return list;
+  }
+  const paymentLabel = order => order.paid ? "Đã thanh toán" : order.payment === "bank" ? "Chờ chuyển khoản" : "Thanh toán khi nhận hàng";
+
+  // null when there is no API
+  const ready = call("config").catch(() => null);
+
+  function addAccountLink(user) {
+    const nav = document.querySelector("#offcanvasNavbar2 .navbar-nav");
+    if (!nav) return;
+    const item = el("li", "nav-item ms-3"), link = el("a", "nav-link text-dark", user ? "Tài khoản" : "Đăng nhập");
+    link.href = page("account.html");
+    item.append(link);
+    nav.append(item);
+  }
+
+  function addChat(config) {
+    const toggle = el("button", "shop-chat-toggle", "Chat với shop"), badge = el("span", "shop-chat-badge d-none");
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.append(badge);
+    const panel = el("section", "shop-chat-panel d-none");
+    panel.setAttribute("aria-label", "Chat với shop");
+    const head = el("div", "shop-chat-head"), close = el("button", "btn-close", undefined);
+    close.type = "button";
+    close.setAttribute("aria-label", "Đóng chat");
+    head.append(el("strong", "", "Chat với An Nhi"), close);
+    const log = el("div", "shop-chat-log");
+    log.setAttribute("role", "log");
+    panel.append(head, log);
+
+    let last = 0, open = false, loading = false;
+    const setBadge = count => { badge.textContent = count; badge.classList.toggle("d-none", !count); };
+    async function load() {
+      if (loading || !config.user) return;
+      loading = true;
+      try {
+        for (const message of await call(`chat?after=${last}`)) {
+          log.querySelector("[data-empty]")?.remove();
+          const bubble = el("div", `shop-chat-bubble${message.fromShop ? "" : " mine"}`, message.body);
+          bubble.title = new Date(message.createdAt).toLocaleString("vi-VN");
+          log.append(bubble);
+          log.scrollTop = log.scrollHeight;
+          last = message.id;
+        }
+      } catch { /* the next poll tries again */ }
+      finally { loading = false; }
+    }
+    if (config.user) {
+      const hello = el("p", "text-muted small", "Bạn cần tư vấn gì? Shop sẽ trả lời tại đây.");
+      hello.dataset.empty = "";
+      log.append(hello);
+      const form = el("form", "shop-chat-form"), input = el("input", "form-control"), button = el("button", "btn btn-primary", "Gửi"), error = el("p", "text-danger small m-0 px-2");
+      input.name = "body"; input.maxLength = 1000; input.required = true; input.autocomplete = "off";
+      input.setAttribute("aria-label", "Tin nhắn");
+      button.type = "submit";
+      error.setAttribute("role", "alert");
+      form.append(input, button, error);
+      onSubmit(form, async fields => { await call("chat", "POST", fields); form.reset(); await load(); input.focus(); });
+      panel.append(form);
+    } else {
+      const prompt = el("p", "text-dark", "Đăng nhập để chat và xem lại tin nhắn cũ."), link = el("a", "btn btn-primary", "Đăng nhập");
+      link.href = page("account.html");
+      log.append(prompt, link);
+    }
+    function show(value) {
+      open = value;
+      panel.classList.toggle("d-none", !open);
+      toggle.classList.toggle("d-none", open);
+      toggle.setAttribute("aria-expanded", String(open));
+      if (open) { setBadge(0); load(); (panel.querySelector("input") || close).focus(); } else toggle.focus();
+    }
+    toggle.onclick = () => show(true);
+    close.onclick = () => show(false);
+    document.body.append(toggle, panel);
+    setBadge(config.unread);
+    if (!config.user) return;
+    setInterval(() => { if (open && !document.hidden) load(); }, 4000);
+    setInterval(() => { if (!open && !document.hidden) call("config").then(data => { if (!open) setBadge(data.unread); }).catch(() => {}); }, 30000);
+  }
+
+  ready.then(config => { if (config) { addAccountLink(config.user); addChat(config); } });
+  return { ready, call, el, onSubmit, itemList, paymentLabel, page, money, STATUS };
+})();

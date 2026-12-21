@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="same-origin">
+  <title>Đơn hàng - An Nhi</title>
+  <link rel="icon" type="image/png" href="../images/logo.png">
+  <link rel="stylesheet" href="../styles/bootstrap.min.css">
+  <link rel="stylesheet" href="../styles/vendor.css">
+  <link rel="stylesheet" href="../styles/style.css?v=20260803-45">
+  <link rel="stylesheet" href="../styles/shop-account.css?v=20261221-2">
+  <script defer src="../scripts/shop-account.js?v=20261221-2"></script>
+  <script defer src="../scripts/order-page.js?v=20261221-2"></script>
+</head>
+<body>
+  <header class="border-bottom bg-white py-3">
+    <div class="container d-flex justify-content-between align-items-center gap-2">
+      <a href="../index.html"><img src="../images/logo.png" alt="Trang chủ" style="max-height:58px"></a>
+      <div class="d-flex flex-wrap justify-content-end gap-2">
+        <a href="../pages/shop-with-sidebar.html" class="btn btn-outline-dark rounded-pill">Cửa hàng</a>
+        <a href="../pages/account.html" class="btn btn-outline-dark rounded-pill">Tài khoản</a>
+      </div>
+    </div>
+  </header>
+  <main class="container py-5 shop-page">
+    <p id="orderLoading">Đang tải…</p>
+    <p id="orderNew" class="alert alert-success d-none" role="status">Đặt hàng thành công! Shop sẽ liên hệ để xác nhận.</p>
+    <p id="orderGuest" class="alert alert-warning d-none">Bạn đặt hàng không cần tài khoản. Hãy lưu lại đường dẫn trang này để theo dõi đơn, và không chia sẻ cho người khác.</p>
+    <div id="orderView" class="d-none">
+      <h1 id="orderTitle" class="display-6 mb-0"></h1>
+      <p id="orderDate"></p>
+      <ol id="orderSteps" class="order-steps mb-4"></ol>
+      <div class="row g-4">
+        <div class="col-lg-7"><section class="border rounded-4 p-4 bg-white">
+          <h2 class="fs-3">Sản phẩm</h2>
+          <div id="orderItems"></div>
+          <p class="d-flex justify-content-between border-top pt-3 fs-5 fw-bold"><span>Tổng cộng</span><span id="orderTotal"></span></p>
+          <p id="orderPayment" class="fw-bold"></p>
+          <p id="orderAddress" class="mb-1"></p>
+          <p id="orderNote"></p>
+          <button type="button" id="cancelButton" class="btn btn-outline-dark rounded-pill d-none">Huỷ đơn hàng</button>
+        </section></div>
+        <div class="col-lg-5"><section id="orderTransfer" class="border rounded-4 p-4 bg-white d-none">
+          <h2 class="fs-3">Chuyển khoản</h2>
+          <img id="transferQr" class="transfer-qr d-block mx-auto" alt="Mã QR chuyển khoản">
+          <dl class="mt-3 mb-2">
+            <dt>Ngân hàng</dt><dd id="transferBank"></dd>
+            <dt>Số tài khoản</dt><dd id="transferAccount"></dd>
+            <dt>Chủ tài khoản</dt><dd id="transferHolder"></dd>
+            <dt>Số tiền</dt><dd id="transferAmount"></dd>
+            <dt>Nội dung</dt><dd id="transferContent"></dd>
+          </dl>
+          <p class="small mb-0">Giữ đúng nội dung chuyển khoản. Shop kiểm tra và cập nhật thủ công sau khi nhận được tiền.</p>
+        </section></div>
+      </div>
+    </div>
+    <p id="orderMessage" role="alert" class="text-danger"></p>
+  </main>
+</body></html>
