@@ -1,5 +1,12 @@
+{
+	# HTTP stays open next to HTTPS; clients send no name for an IP address
+	auto_https disable_redirects
+	default_sni 192.168.30.10
+	skip_install_trust
+}
+
 # Shop: website, order API and order admin
-:80 {
+(shop) {
 	@api path /api/* /admin /admin/*
 	handle @api {
 		reverse_proxy sv30-shop-api:3000
@@ -7,6 +14,22 @@
 	handle {
 		reverse_proxy sv30-shop-web:80
 	}
+}
+
+http:// {
+	import shop
+}
+
+# Browsers allow locating the customer only over HTTPS. Own certificate: browsers
+# warn until a public domain is used, long lifetime so an accepted one stays accepted.
+https://192.168.30.10 {
+	tls {
+		issuer internal {
+			lifetime 90d
+			sign_with_root
+		}
+	}
+	import shop
 }
 
 # Adminer

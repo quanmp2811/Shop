@@ -6,6 +6,25 @@ window.SHOP_MAP = (() => {
   const VIETNAM = [16.2, 106.8];
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+  // Browsers share the position only over HTTPS, so the HTTP site hands the cart and the
+  // half-filled form to its HTTPS twin. The part after # never leaves the browser.
+  const MOVE = "#dinh-vi=", CART_KEY = "shopCart", DRAFT = ["name", "phone", "address", "note"];
+  let draft = null;
+  if (location.hash.startsWith(MOVE)) {
+    try {
+      const moved = JSON.parse(decodeURIComponent(location.hash.slice(MOVE.length)));
+      if (moved.cart && !JSON.parse(localStorage.getItem(CART_KEY) || "[]").length) localStorage.setItem(CART_KEY, moved.cart);
+      draft = moved.form || {};
+    } catch {}
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+  function moveToHttps(form) {
+    if (!confirm("Định vị cần kết nối HTTPS. Trang sẽ chuyển sang HTTPS, thông tin đang nhập được giữ lại.\n\nLần đầu trình duyệt có thể cảnh báo chứng chỉ: chọn Nâng cao, rồi Tiếp tục.")) return;
+    const values = Object.fromEntries(DRAFT.filter(name => form.elements[name]).map(name => [name, form.elements[name].value]));
+    const moved = { cart:localStorage.getItem(CART_KEY), form:values };
+    location.href = `https://${location.hostname}${location.pathname}${location.search}${MOVE}${encodeURIComponent(JSON.stringify(moved))}`;
+  }
+
   // Nominatim finds nothing when one detail is unknown to it, so try the whole
   // address first, then drop the house number, then the smaller areas one by one.
   function searchSteps(address) {
@@ -25,14 +44,13 @@ window.SHOP_MAP = (() => {
   function attach(form) {
     const box = form.querySelector("[data-map]"), { lat, lng, address } = form.elements;
     const canvas = el("div", "address-map"), tools = el("div", "d-flex flex-wrap gap-2 mb-2");
-    const locate = el("button", "btn btn-outline-dark btn-sm rounded-pill", "Vị trí hiện tại");
+    const locate = el("button", "btn btn-outline-dark btn-sm rounded-pill", "Định vị tôi");
     const clear = el("button", "btn btn-outline-dark btn-sm rounded-pill", "Xoá ghim");
     const status = el("p", "small mt-2 mb-0");
     for (const button of [locate, clear]) button.type = "button";
     status.setAttribute("role", "status");
     canvas.setAttribute("aria-label", "Bản đồ chọn vị trí giao hàng");
-    // Browsers share the position only over HTTPS
-    if (window.isSecureContext && navigator.geolocation) tools.append(locate, clear); else tools.append(clear);
+    tools.append(locate, clear);
     box.replaceChildren(tools, canvas, status);
 
     const map = L.map(canvas, { scrollWheelZoom:false });
@@ -142,20 +160,58 @@ window.SHOP_MAP = (() => {
     }
     address.addEventListener("input", () => { latest += 1; if (running) { running = null; searched = ""; } clearTimeout(timer); timer = setTimeout(follow, 1500); });
     address.addEventListener("change", follow);
-    locate.onclick = () => {
+    // An empty address, or one filled in here before, gets the name of the place found
+    let filled = "";
+    async function describe(place, turn, accuracy) {
+      const error = accuracy >= 1000 ? `${(accuracy / 1000).toFixed(1)} km` : `${Math.max(1, Math.round(accuracy))} m`;
+      const pinned = `Đã ghim vị trí của bạn, sai số khoảng ${error}. Hãy kéo ghim nếu chưa đúng.`;
+      status.textContent = pinned;
+      if (address.value.trim() && address.value !== filled) return;
+      try {
+        const url = new URL("https://nominatim.openstreetmap.org/reverse");
+        url.search = new URLSearchParams({ lat:place.latitude, lon:place.longitude, format:"jsonv2", zoom:18, "accept-language":"vi" });
+        const response = await fetch(url, { referrerPolicy:"origin" });
+        const found = response.ok ? await response.json() : {};
+        if (turn !== latest || !found.display_name) return;
+        const skip = [found.address?.postcode, found.address?.country];
+        filled = address.value = found.display_name.split(", ").filter(part => !skip.includes(part)).join(", ");
+        searched = filled.trim();
+        status.textContent = `${pinned} Nhớ thêm số nhà vào địa chỉ.`;
+      } catch {}
+    }
+    function findMe() {
+      if (!window.isSecureContext) { moveToHttps(form); return; }
+      const turn = latest += 1;
+      clearTimeout(timer);
+      running = null;
+      searched = address.value.trim();
+      locate.disabled = true;
       status.textContent = "Đang lấy vị trí…";
-      navigator.geolocation.getCurrentPosition(
-        ({ coords }) => choose([coords.latitude, coords.longitude], 17),
-        () => { status.textContent = "Không lấy được vị trí. Bạn có thể tự bấm lên bản đồ."; }, { enableHighAccuracy:true, timeout:15000 });
-    };
+      navigator.geolocation.getCurrentPosition(({ coords }) => {
+        locate.disabled = false;
+        // Typing or pinning meanwhile wins
+        if (turn !== latest) return;
+        choose([coords.latitude, coords.longitude], 17);
+        const search = running = describe(coords, latest, coords.accuracy).finally(() => { if (running === search) running = null; });
+      }, error => {
+        locate.disabled = false;
+        if (turn !== latest) return;
+        status.textContent = error.code === 1
+          ? "Bạn đang chặn quyền vị trí. Hãy cho phép trong cài đặt trình duyệt, hoặc tự bấm lên bản đồ."
+          : "Không lấy được vị trí. Hãy bật định vị trên máy, hoặc tự bấm lên bản đồ.";
+      }, { enableHighAccuracy:true, timeout:15000 });
+    }
+    locate.onclick = findMe;
 
+    if (draft) for (const name of DRAFT) if (form.elements[name] && draft[name]) form.elements[name].value = draft[name];
     map.setView(VIETNAM, 5);
     if (lat.value && lng.value) {
       searched = address.value.trim();
       byHand = true;
       setPin([Number(lat.value), Number(lng.value)], 16);
-    } else { setPin(null); follow(); }
-    return { async coordinates() { await settle(); return { lat:lat.value, lng:lng.value }; } };
+    } else { setPin(null); if (!draft) follow(); }
+    if (draft) { draft = null; findMe(); }
+    return { async coordinates() { await settle(); return { address:address.value, lat:lat.value, lng:lng.value }; } };
   }
   return { attach };
 })();
