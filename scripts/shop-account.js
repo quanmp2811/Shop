@@ -47,6 +47,15 @@ window.SHOP = (() => {
     }
     return list;
   }
+  function shippingInfo(order) {
+    const info = el("p", "mb-2"), shipping = order.shipping;
+    if (!shipping) return info;
+    info.append(`${shipping.name}: ${shipping.code}${shipping.status ? ` · ${shipping.status}` : ""} `);
+    const link = el("a", "text-nowrap", "Xem hành trình");
+    link.href = shipping.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+    info.append(link);
+    return info;
+  }
   const paymentLabel = order => order.paid ? "Đã thanh toán" : order.payment === "bank" ? "Chờ chuyển khoản" : "Thanh toán khi nhận hàng";
 
   // null when there is no API
@@ -127,5 +136,5 @@ window.SHOP = (() => {
   }
 
   ready.then(config => { if (config) { addAccountLink(config.user); addChat(config); } });
-  return { ready, call, el, onSubmit, itemList, paymentLabel, page, money, STATUS };
+  return { ready, call, el, onSubmit, itemList, shippingInfo, paymentLabel, page, money, STATUS };
 })();

@@ -18,7 +18,7 @@
   .note { background:#fff6d6; padding:6px 10px; border-radius:6px; }
   #message { color:#b00020; }
   [hidden] { display:none !important; }
-  nav { display:flex; gap:8px; margin-bottom:16px; }
+  nav { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
   nav button[aria-pressed=true] { background:#7a3b3c; border-color:#7a3b3c; color:#fff; }
   #chatArea { display:grid; grid-template-columns:260px 1fr; gap:12px; }
   #chatList { display:flex; flex-direction:column; gap:6px; }
@@ -29,18 +29,46 @@
   .bubble.shop { align-self:flex-end; background:#fbe3e3; }
   #chatForm { display:flex; gap:8px; margin-top:8px; }
   #chatForm input { flex:1; min-width:0; font:inherit; padding:8px 10px; border:1px solid #bbb; border-radius:6px; }
+  .shipping { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:10px 0; }
+  .shipping input { font:inherit; padding:7px 10px; border:1px solid #bbb; border-radius:6px; min-width:0; flex:1 1 160px; }
+  .problem { color:#b00020; font-weight:700; }
+  .sheet-card { background:#fff; border:1px solid #ddd; border-radius:8px; padding:12px 14px; margin-bottom:10px; }
+  .sheet-card summary { cursor:pointer; overflow-wrap:anywhere; }
+  .sheet-form { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px; margin:12px 0; padding-bottom:14px; border-bottom:1px solid #eee; }
+  .sheet-form .wide { grid-column:1/-1; justify-content:flex-start; }
+  .sheet-form .check { display:flex; align-items:end; gap:8px; padding-bottom:8px; }
+  .sheet-form label { display:block; font-size:14px; }
+  .sheet-form input:not([type=checkbox]), .sheet-form textarea, .search { box-sizing:border-box; width:100%; font:inherit; padding:7px 10px; border:1px solid #bbb; border-radius:6px; }
+  .sheet-form input:read-only { background:#f1f1ef; color:#666; }
+  .toolbar { display:flex; gap:8px; margin-bottom:12px; }
+  .toolbar button { white-space:nowrap; }
   @media (max-width:640px) { #chatArea { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
 <main>
   <h1>Quản lý shop</h1>
-  <nav><button id="showOrders" aria-pressed="true">Đơn hàng</button><button id="showChats" aria-pressed="false">Tin nhắn</button></nav>
+  <nav><button id="showOrders" aria-pressed="true">Đơn hàng</button><button id="showProducts" aria-pressed="false">Sản phẩm</button><button id="showDiscounts" aria-pressed="false">Giảm giá</button><button id="showChats" aria-pressed="false">Tin nhắn</button></nav>
   <p id="message" role="alert"></p>
   <div id="orderArea">
     <div id="tabs"></div>
     <div id="orders"></div>
     <button id="more" hidden>Xem thêm</button>
+  </div>
+  <div id="catalogArea" hidden>
+    <p id="catalogMessage" role="status"></p>
+    <div id="productArea">
+      <div class="toolbar"><input id="productSearch" class="search" type="search" placeholder="Tìm theo tên hoặc mã" aria-label="Tìm sản phẩm"><button id="catalogReload">Tải lại</button></div>
+      <div id="productAdd"></div>
+      <div id="productList"></div>
+    </div>
+    <div id="discountArea">
+      <h2>Chương trình giảm giá</h2>
+      <p class="muted">Nếu một sản phẩm có nhiều mức giảm, web dùng mức cao nhất. Giảm giá riêng từng biến thể sửa ở tab Sản phẩm.</p>
+      <div id="discountList"></div>
+      <h2>Banner khuyến mãi trang chủ</h2>
+      <div id="promotionList"></div>
+    </div>
   </div>
   <div id="chatArea" hidden>
     <div id="chatList"></div>
@@ -115,10 +143,44 @@ function card(order) {
   box.append(head, contact, list);
   if (order.email) contact.append(` · ${order.email}`);
   box.append(el("p", `${method} · ${order.paid ? "ĐÃ THU TIỀN" : "Chưa thu tiền"}`));
+  box.append(shippingBox(order));
   if (order.note) box.append(el("p", `Ghi chú: ${order.note}`, "note"));
   box.append(foot);
   return box;
 }
+let carriers = [];
+function shippingBox(order) {
+  const form = el("form", undefined, "shipping"), select = el("select"), input = el("input"), save = el("button", "Lưu mã vận đơn"), now = order.shipping;
+  select.setAttribute("aria-label", "Hãng vận chuyển");
+  for (const carrier of carriers) {
+    const option = el("option", carrier.auto ? `${carrier.name} (tự cập nhật)` : carrier.name);
+    option.value = carrier.id; option.defaultSelected = option.selected = carrier.id === now?.carrier;
+    select.append(option);
+  }
+  input.placeholder = "Mã vận đơn"; input.maxLength = 40; input.defaultValue = now?.code || "";
+  input.setAttribute("aria-label", "Mã vận đơn");
+  form.append(select, input, save);
+  const act = async (method, path, body) => {
+    try {
+      const result = await call(path, json(method, body));
+      input.defaultValue = input.value;
+      await load();
+      if (result.warning) $("message").textContent = result.warning;
+    } catch (error) { $("message").textContent = error.message; }
+  };
+  form.onsubmit = event => { event.preventDefault(); act("PATCH", `/admin/orders/${order.id}/shipping`, { carrier:select.value, code:input.value }); };
+  if (now) {
+    const link = el("a", "Xem hành trình"); link.href = now.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+    form.append(link);
+    if (now.auto) {
+      const refresh = el("button", "Cập nhật ngay"); refresh.type = "button";
+      refresh.onclick = () => act("POST", `/admin/orders/${order.id}/shipping`, {});
+      form.append(refresh, el("span", now.status || "Chưa có trạng thái", now.problem ? "problem" : ""));
+    }
+  }
+  return form;
+}
+const typing = () => /^(SELECT|INPUT)$/.test(document.activeElement?.tagName) || [...document.querySelectorAll(".shipping input")].some(input => input.value !== input.defaultValue);
 async function load(before) {
   const wanted = filter;
   try {
@@ -178,17 +240,26 @@ $("chatForm").onsubmit = async event => {
   try { await call(`/admin/chats/${chatUser}`, json("POST", { body:input.value })); input.value = ""; await refreshChats(); }
   catch (error) { $("message").textContent = error.message; }
 };
-function showArea(chats) {
-  $("orderArea").hidden = chats; $("chatArea").hidden = !chats;
-  $("showOrders").setAttribute("aria-pressed", String(!chats)); $("showChats").setAttribute("aria-pressed", String(chats));
-  if (chats) refreshChats(); else load();
+const AREAS = { showOrders:"orderArea", showProducts:"catalogArea", showDiscounts:"catalogArea", showChats:"chatArea" };
+let sheetsReady = false;
+function showArea(name) {
+  for (const area of new Set(Object.values(AREAS))) $(area).hidden = area !== AREAS[name];
+  for (const button of Object.keys(AREAS)) $(button).setAttribute("aria-pressed", String(button === name));
+  $("productArea").hidden = name !== "showProducts" || !sheetsReady;
+  $("discountArea").hidden = name !== "showDiscounts" || !sheetsReady;
+  $("message").textContent = "";
+  if (name === "showChats") refreshChats();
+  else if (name === "showOrders") load();
+  else if (!sheetsReady) $("catalogMessage").textContent = "Chưa kết nối quyền ghi Google Sheets, nên chưa sửa sản phẩm ở đây được. Xem hướng dẫn trong file shop30/.env.example.";
+  else if (!sheets) loadCatalog();
 }
-$("showOrders").onclick = () => showArea(false);
-$("showChats").onclick = () => showArea(true);
-load().then(refreshChats);
+for (const name of Object.keys(AREAS)) $(name).onclick = () => showArea(name);
+call("/admin/settings").then(settings => { carriers = settings.carriers; sheetsReady = settings.sheets; }).catch(error => { $("message").textContent = error.message; })
+  .then(() => load()).then(refreshChats);
 setInterval(() => { if (!document.hidden) refreshChats(); }, 5000);
 // Refresh the first page only, and never while a status menu is in use
-setInterval(() => { if (!document.hidden && orders.length <= 50 && document.activeElement?.tagName !== "SELECT") load(); }, 20000);
+setInterval(() => { if (!document.hidden && !$("orderArea").hidden && orders.length <= 50 && !typing()) load(); }, 20000);
 </script>
+<script src="/admin/catalog.js"></script>
 </body>
 </html>

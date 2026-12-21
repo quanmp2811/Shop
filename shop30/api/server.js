@@ -11,6 +11,8 @@ const { bank } = require("./vietqr");
 const accounts = require("./accounts");
 const orders = require("./orders");
 const chat = require("./chat");
+const sheets = require("./sheets");
+const shipping = require("./shipping");
 
 const { ADMIN_USER = "admin", ADMIN_PASSWORD, DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD } = process.env;
 if (!ADMIN_PASSWORD || ADMIN_PASSWORD === "replace_me") throw new Error("Set ADMIN_PASSWORD in .env");
@@ -19,6 +21,7 @@ const pool = new Pool({ host: DB_HOST, port: Number(DB_PORT) || 5432, database: 
 pool.on("error", error => console.error("db:", error.message));
 const getCatalog = createCatalog(loadSheetConfig(path.join(__dirname, "google-sheets-config.js")));
 const adminPage = fs.readFileSync(path.join(__dirname, "admin.html"));
+const adminCatalog = fs.readFileSync(path.join(__dirname, "admin-catalog.js"));
 
 const COOKIE = "shop_session";
 const digest = value => crypto.createHash("sha256").update(value).digest();
@@ -113,6 +116,13 @@ const routes = {
   "POST /api/chat": async ({ req }) => { const user = await requireUser(req); await chat.sendMessage(pool, user.id, await readJson(req), false); return OK; },
 
   "GET /admin/": ({ res }) => send(res, 200, adminPage, { "Content-Type": "text/html; charset=utf-8", "X-Frame-Options": "DENY" }),
+  "GET /admin/catalog.js": ({ res }) => send(res, 200, adminCatalog, { "Content-Type": "text/javascript; charset=utf-8" }),
+  "GET /admin/settings": () => ({ sheets: sheets.sheetsEnabled, carriers: shipping.carrierList() }),
+  "GET /admin/catalog": () => sheets.readSheets(),
+  "POST /admin/catalog": async ({ req }) => sheets.saveRow(await readJson(req)),
+  "DELETE /admin/catalog": async ({ req }) => sheets.deleteRow(await readJson(req)),
+  "PATCH /admin/orders/:id/shipping": async ({ req, id }) => shipping.setShipping(pool, id, await readJson(req)),
+  "POST /admin/orders/:id/shipping": async ({ req, id }) => { await readJson(req); await shipping.refreshNow(pool, id); return OK; },
   "GET /admin/orders": ({ query }) => orders.listOrders(pool, query.get("status"), query.get("before")),
   "PATCH /admin/orders/:id": async ({ req, id }) => { await orders.updateOrder(pool, id, await readJson(req)); return OK; },
   "GET /admin/chats": () => chat.listChats(pool),
@@ -149,7 +159,9 @@ async function start() {
     }
   }
   setInterval(() => accounts.purgeExpired(pool).catch(error => console.error("purge:", error.message)), 3600_000).unref();
-  server.listen(3000, () => console.log(`shop-api listening on 3000 (email: ${mailEnabled ? "on" : "off"}, bank transfer: ${bank ? "on" : "off"})`));
+  shipping.startPolling(pool);
+  const features = { email: mailEnabled, "bank transfer": bank, "sheet editing": sheets.sheetsEnabled, ...Object.fromEntries(shipping.carrierList().slice(0, 2).map(carrier => [carrier.name, carrier.auto])) };
+  server.listen(3000, () => console.log(`shop-api listening on 3000 (${Object.entries(features).map(([name, on]) => `${name}: ${on ? "on" : "off"}`).join(", ")})`));
 }
 start();
 process.on("SIGTERM", () => {

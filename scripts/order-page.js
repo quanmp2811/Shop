@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const { ready, call, el, itemList, paymentLabel, money, STATUS } = window.SHOP;
+  const { ready, call, el, itemList, shippingInfo, paymentLabel, money, STATUS } = window.SHOP;
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const id = Number(params.get("id")) || 0, key = params.get("key") || "";
@@ -23,6 +23,8 @@
         return item;
       })));
     $("orderPayment").textContent = paymentLabel(order);
+    $("orderShipping").classList.toggle("d-none", !order.shipping);
+    $("orderShipping").replaceChildren(el("strong", "", "Vận chuyển"), shippingInfo(order));
     $("orderItems").replaceChildren(itemList(order.items));
     $("orderTotal").textContent = money.format(order.total);
     $("orderAddress").textContent = `${order.name} · ${order.phone} · ${order.address}`;

@@ -1,6 +1,7 @@
 "use strict";
 const { UserError, text, phoneNumber } = require("./util");
 const { bank, transferInfo } = require("./vietqr");
+const { describe } = require("./shipping");
 
 const STATUSES = ["new", "confirmed", "shipping", "done", "cancelled"];
 
@@ -31,6 +32,10 @@ CREATE TABLE IF NOT EXISTS shop_order_items (
 ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS user_id bigint REFERENCES shop_users(id) ON DELETE SET NULL;
 ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS payment_method text NOT NULL DEFAULT 'cod' CHECK (payment_method IN ('cod','bank'));
 ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS paid_at timestamptz;
+ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS carrier text NOT NULL DEFAULT '';
+ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS tracking_code text NOT NULL DEFAULT '';
+ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS shipping_status text NOT NULL DEFAULT '';
+ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS shipping_state text NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS shop_orders_user_idx ON shop_orders(user_id, id DESC);
 CREATE INDEX IF NOT EXISTS shop_order_items_order_idx ON shop_order_items(order_id);
 CREATE INDEX IF NOT EXISTS shop_orders_status_idx ON shop_orders(status, id DESC);
@@ -121,9 +126,14 @@ async function createOrder(pool, getCatalog, body, user) {
 }
 
 const COLUMNS = `o.id::int, o.name, o.phone, o.address, o.note, o.total::float8 AS total, o.status, o.created_at,
-  o.payment_method AS payment, o.paid_at IS NOT NULL AS paid,
+  o.payment_method AS payment, o.paid_at IS NOT NULL AS paid, o.carrier, o.tracking_code, o.shipping_status, o.shipping_state,
   (SELECT json_agg(json_build_object('productId', i.product_id, 'variantId', i.variant_id, 'name', i.name, 'color', i.color,
      'size', i.size, 'price', i.price, 'quantity', i.quantity) ORDER BY i.id) FROM shop_order_items i WHERE i.order_id = o.id) AS items`;
+
+function withShipping({ carrier, tracking_code: code, shipping_status: status, shipping_state: state, ...order }) {
+  const shipping = describe(carrier, code, status);
+  return { ...order, shipping: shipping && { ...shipping, problem: state === "problem" } };
+}
 
 async function listOrders(pool, status, before) {
   const { rows: orders } = await pool.query(
@@ -131,11 +141,11 @@ async function listOrders(pool, status, before) {
      FROM shop_orders o WHERE ($1::text IS NULL OR o.status = $1) AND ($2::bigint IS NULL OR o.id < $2) ORDER BY o.id DESC LIMIT 50`,
     [STATUSES.includes(status) ? status : null, /^\d{1,18}$/.test(before || "") ? before : null]);
   const { rows: counts } = await pool.query("SELECT status, count(*)::int AS count FROM shop_orders GROUP BY status");
-  return { orders, counts: Object.fromEntries(counts.map(row => [row.status, row.count])) };
+  return { orders: orders.map(withShipping), counts: Object.fromEntries(counts.map(row => [row.status, row.count])) };
 }
 
 const listForUser = async (pool, userId) =>
-  (await pool.query(`SELECT ${COLUMNS} FROM shop_orders o WHERE o.user_id = $1 ORDER BY o.id DESC LIMIT 100`, [userId])).rows;
+  (await pool.query(`SELECT ${COLUMNS} FROM shop_orders o WHERE o.user_id = $1 ORDER BY o.id DESC LIMIT 100`, [userId])).rows.map(withShipping);
 
 // The buyer is either the signed-in owner or someone holding the order key
 const OWNED = "o.id = $1 AND (o.user_id = $2 OR o.request_id::text = $3)";
@@ -145,7 +155,7 @@ async function readOrder(pool, id, key, user) {
   const { rows: [order] } = await pool.query(`SELECT ${COLUMNS} FROM shop_orders o WHERE ${OWNED}`, owner(id, key, user));
   if (!order) throw new UserError("Không tìm thấy đơn hàng.", 404);
   const due = order.payment === "bank" && !order.paid && order.status !== "cancelled";
-  return { ...order, transfer: due ? await transferInfo(order.id, order.total) : null };
+  return { ...withShipping(order), transfer: due ? await transferInfo(order.id, order.total) : null };
 }
 
 async function cancelOrder(pool, id, key, user) {

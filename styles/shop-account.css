@@ -25,3 +25,4 @@
 
 #offcanvasNavbar2 .nav-link { white-space: nowrap; }
 @media (min-width: 992px) and (max-width: 1399px) { #offcanvasNavbar2 .navbar-nav { margin-left: 0 !important; } #offcanvasNavbar2 .nav-item { margin-left: 0 !important; } }
+#orderShipping a, #orderList p a { color: #3f6f87; text-decoration: underline; }

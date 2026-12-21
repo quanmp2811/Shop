@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const { ready, call, el, onSubmit, itemList, paymentLabel, page, money, STATUS } = window.SHOP;
+  const { ready, call, el, onSubmit, itemList, shippingInfo, paymentLabel, page, money, STATUS } = window.SHOP;
   const $ = id => document.getElementById(id);
   const VIEWS = ["login", "register", "reset"];
 
@@ -54,7 +54,7 @@
     const link = el("a", "btn btn-outline-dark btn-sm rounded-pill", "Xem chi tiết");
     link.href = `${page("order.html")}?id=${order.id}`;
     foot.append(el("strong", "", money.format(order.total)), link);
-    card.append(head, el("p", "mb-2", `${STATUS[order.status]} · ${paymentLabel(order)}`), itemList(order.items), foot);
+    card.append(head, el("p", "mb-2", `${STATUS[order.status]} · ${paymentLabel(order)}`), shippingInfo(order), itemList(order.items), foot);
     return card;
   }
   async function showOrders() {
