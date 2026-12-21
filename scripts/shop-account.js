@@ -142,6 +142,8 @@ window.SHOP = (() => {
     setInterval(() => { if (!open && !document.hidden) call("config").then(data => { if (!open) setBadge(data.unread); }).catch(() => {}); }, 30000);
   }
 
-  ready.then(config => { if (config) { addAccountLink(config.user); addChat(config); } });
+  // The header exists once every deferred script has run
+  const loaded = new Promise(resolve => { document.readyState === "complete" ? resolve() : document.addEventListener("DOMContentLoaded", resolve, { once:true }); });
+  Promise.all([ready, loaded]).then(([config]) => { if (config) { addAccountLink(config.user); addChat(config); } });
   return { ready, call, el, onSubmit, itemList, shippingInfo, paymentLabel, page, money, STATUS };
 })();

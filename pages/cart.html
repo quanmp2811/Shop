@@ -13,16 +13,41 @@
     <script defer src="../scripts/lottie_svg.min.js?v=5.13.0"></script>
     <link rel="stylesheet" href="../styles/shop-account.css?v=20261221-4">
     <script defer src="../scripts/store-data.js?v=20261221-2"></script>
-    <script defer src="../scripts/shop-account.js?v=20261221-4"></script>
+    <script defer src="../scripts/shop-account.js?v=20261221-5"></script>
     <script defer src="../scripts/cart-page.js?v=20261221-2"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap&subset=vietnamese" rel="stylesheet">
+  <script defer src="../scripts/bootstrap.bundle.min.js"></script>
 </head>
 <body>
-  <header class="border-bottom bg-white py-3">
-    <div class="container d-flex justify-content-between align-items-center">
-      <a href="../index.html"><img src="../images/logo.png" alt="Trang chủ" style="max-height:58px"></a>
-      <a href="../pages/shop-with-sidebar.html" class="btn btn-outline-dark rounded-pill">Tiếp tục mua sắm</a>
-    </div>
-  </header>
+  <svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+      <symbol xmlns="http://www.w3.org/2000/svg" id="navbar-icon" viewBox="0 0 16 16">
+        <path d="M14 10.5a.5.5 0 0 0-.5-.5h-3a.5.5 0 0 0 0 1h3a.5.5 0 0 0 .5-.5zm0-3a.5.5 0 0 0-.5-.5h-7a.5.5 0 0 0 0 1h7a.5.5 0 0 0 .5-.5zm0-3a.5.5 0 0 0-.5-.5h-11a.5.5 0 0 0 0 1h11a.5.5 0 0 0 .5-.5z" />
+      </symbol>
+      <symbol xmlns="http://www.w3.org/2000/symbol" id="cart" viewBox="0 0 21 21">
+        <g fill="none" fill-rule="evenodd">
+          <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M5 6.5h12.5l-1.586 5.55a2 2 0 0 1-1.923 1.45h-6.7a2 2 0 0 1-1.989-1.78L4.5 4.5h-2" />
+          <g fill="currentColor" transform="translate(2 4)">
+            <circle cx="5" cy="12" r="1" />
+            <circle cx="13" cy="12" r="1" />
+          </g>
+        </g>
+      </symbol>
+      <symbol xmlns="http://www.w3.org/2000/svg" id="user" viewBox="0 0 24 24">
+        <g fill="none" stroke="currentColor" stroke-width="1.5">
+          <circle cx="12" cy="6" r="4" />
+          <path d="M20 17.5c0 2.485 0 4.5-8 4.5s-8-2.015-8-4.5S7.582 13 12 13s8 2.015 8 4.5Z" />
+        </g>
+      </symbol>
+      <symbol xmlns="http://www.w3.org/2000/svg" id="search" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21 21l-4.343-4.343m0 0A8 8 0 1 0 5.343 5.343a8 8 0 0 0 11.314 11.314Z" />
+      </symbol>
+  </svg>
+  <div class="offcanvas offcanvas-end" data-bs-scroll="true" tabindex="-1" id="offcanvasCart" aria-label="Giỏ hàng">
+    <div class="offcanvas-header"><button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Đóng"></button></div>
+    <div class="offcanvas-body"></div>
+  </div>
+  <!-- Filled by renderNavbar() in store-data.js, as on the home page -->
+  <header id="header" class="site-header bg-light py-3"></header>
   <main class="container py-5">
     <div class="mb-4"><p class="text-primary fw-bold mb-1">CỬA HÀNG</p><h1 class="display-5">Giỏ hàng của bạn</h1></div>
     <div class="table-responsive bg-white border rounded-4 p-3">
