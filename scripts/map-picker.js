@@ -5,6 +5,50 @@ window.SHOP_MAP = (() => {
   const { el } = window.SHOP;
   const VIETNAM = [16.2, 106.8];
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const here = document.currentScript.src;
+
+  // OpenFreeMap: free modern map drawn from OpenStreetMap data, no key needed.
+  // Its drawing library is large, so it loads only when a map is shown.
+  const STYLE = "https://tiles.openfreemap.org/styles/liberty";
+  function loadFile(name) {
+    return new Promise((resolve, reject) => {
+      const css = name.endsWith(".css"), node = document.createElement(css ? "link" : "script");
+      if (css) { node.rel = "stylesheet"; node.href = new URL(`../styles/${name}?v=5.24.2`, here); }
+      else { node.src = new URL(`${name}?v=5.24.2`, here); node.async = false; }
+      node.onload = resolve; node.onerror = reject;
+      document.head.append(node);
+    });
+  }
+  let modern = null;
+  function modernMap() {
+    const probe = document.createElement("canvas");
+    if (!probe.getContext("webgl2") && !probe.getContext("webgl")) return Promise.reject(new Error("no WebGL"));
+    return modern ??= Promise.all([
+      fetch(STYLE, { signal:AbortSignal.timeout(8000) }).then(response => { if (!response.ok) throw new Error(); return response.json(); }),
+      loadFile("maplibre-gl.css"), loadFile("maplibre-gl.js").then(() => loadFile("leaflet-maplibre-gl.js"))
+    ]).then(([style]) => {
+      // The style prefers English names; Vietnamese ones read better here
+      for (const layer of style.layers) {
+        if (JSON.stringify(layer.layout?.["text-field"] || "").includes("name_en")) layer.layout["text-field"] = ["coalesce", ["get", "name"], ["get", "name_en"]];
+      }
+      return style;
+    });
+  }
+  // The old OpenStreetMap map stays as the fallback
+  function addBaseMap(map, canvas) {
+    const classic = () => {
+      // The pages hide their address from other sites; OpenStreetMap needs at least the site name
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom:19, referrerPolicy:"origin", attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+      }).on("load", () => { canvas.dataset.base = "osm"; }).addTo(map);
+    };
+    modernMap().then(style => {
+      const layer = L.maplibreGL({ style, attributionControl:{ customAttribution:'<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' } }).addTo(map);
+      const drawn = layer.getMaplibreMap();
+      const broken = setTimeout(() => { layer.remove(); classic(); }, 10000);
+      drawn.once("load", () => { clearTimeout(broken); canvas.dataset.base = "openfreemap"; });
+    }).catch(classic);
+  }
 
   // Browsers share the position only over HTTPS, so the HTTP site hands the cart and the
   // half-filled form to its HTTPS twin. The part after # never leaves the browser.
@@ -54,10 +98,7 @@ window.SHOP_MAP = (() => {
     box.replaceChildren(tools, canvas, status);
 
     const map = L.map(canvas, { scrollWheelZoom:false });
-    // The pages hide their address from other sites; OpenStreetMap needs at least the site name
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom:19, referrerPolicy:"origin", attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-    }).addTo(map);
+    addBaseMap(map, canvas);
     const icon = L.divIcon({ className:"address-pin-box", html:'<span class="address-pin"></span>', iconSize:[28, 28], iconAnchor:[14, 34] });
     let marker = null, byHand = false;
 
